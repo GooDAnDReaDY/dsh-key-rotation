@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.98 (2026-11-29)
+
+### Fixed
+- **Credentials Patch Integrity, Client Fetch Hygiene & Error Surfacing (#635, #636, #637, #638)**:
+  - Made the `credentials.resolve` patch idempotent (#638): re-`apply()` no longer wraps the wrapper (guard on `__dshKeyRotationOriginalResolve`), and `dispose` restores the strict original service function; the field remains the documented rotation-bypass integration point for sibling modules (balance inspector, lifecycle probes, resolver, `routes/{keys,testing,status}.js`).
+  - Removed the dead synchronous `encryptConfig` export (`pbkdf2Sync`) from `lib/routes/config.js` and migrated tests to the production `encryptConfigAsync` path (#637), completing the #600/#621 async-crypto migration.
+  - Replaced `catch (_) { void 0; }` swallows in the WebUI card with explicit error states (#636): new `tracesError` banner (`.krot-warn`) makes trace load/clear failures distinguishable from an empty result, and drain status refresh/cancel failures surface through the existing `drainActionError` channel.
+  - Added `AbortSignal.timeout` to all client `fetch` calls (#635): GET 8s (update/trace/drain/preset-limits), mutating POST/DELETE 15s (drain/test/trace), simulator 30s, plugin update install 60s; timeout errors surface in the UI instead of hanging buttons.
+  - Regression coverage: runtime test for patch idempotency (single wrapper, strict original restore, re-apply after dispose) and static invariants (no fetch without `signal` in sources and built bundle; no `void 0` swallows; dead export removed). Suite grew 1101 → 1105 tests.
+
 ## 0.8.97 (2026-11-27)
 
 ### Fixed

@@ -423,6 +423,12 @@ All management routes require loopback authentication (`127.0.0.1` / `::1`) with
 
 ---
 
+## Visual verification
+
+Real interface of the released build, captured from the isolated DSH test server (Dark theme, synthetic data). The Managed Key Drain and Key Selection Traces panels now render explicit failure banners, so a failed request is distinguishable from an empty result, and every panel fetch is time-bounded.
+
+![Visual verification](media/visual-verification.png)
+
 ## 📄 License
 
 MIT © [GooDAnDReaDY](https://github.com/GooDAnDReaDY)
