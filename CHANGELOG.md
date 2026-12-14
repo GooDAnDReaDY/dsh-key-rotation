@@ -1,4 +1,18 @@
+## 0.8.103 (2026-12-14)
+
+- Fix (#656): runtime state ?????? ?? ??????? ? process.cwd(). ??? ?????? DSH_HOME ???????????? ~/.dsh; ????????????? persistencePath ?????????? ?? DSH home, ? ??? dataDir ???????????.
+- Test: regression-???? ?? fallback, ?????????????/?????????? ???? ? ?????????? cwd ? lifecycle.
+
 # Changelog
+## 0.8.102 (2026-12-13)
+
+- Fix: распознавание смены ключа больше не срабатывает на произвольных числах и единицах измерения. Из `SWITCHABLE_MESSAGE_PATTERN` убраны голое `\b5\d\d\b` и `\b(?:rpm|tpm)\b`: 5xx учитывается только в контексте (`http|status|code|error`), а без контекста — только если за числом не идёт единица (`ms|s|tokens|chars|bytes|kb|mb|px`); `rpm`/`tpm` требуют слова `limit|quota|exceeded|reached|throttled`. Тесты на «512 tokens», «500 ms», «rpm settings» и обратные случаи (Fixes: #653).
+- Fix: `peerDependencies` для `@deepseek-ai/dsh-llm` дополнен `>=0.3.0-alpha.1 <0.4.0-0` (Fixes: #652).
+- Chore: удалён устаревший worktree `fix/q19` (доказано `merge-base --is-ancestor`), корневой checkout приведён к `main`; дрейф прав на root-owned файлах зафиксирован в #654 (Fixes: #654).
+
+## 0.8.101 (2026-12-12)
+
+- Fix:  теперь покрывает предрелизы 0.3 явно (`>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`). Прежний диапазон не включал `0.3.0-rc.1` по правилам semver для prerelease, из-за чего загрузчик dsh 0.3.0-rc.1 отсекал бандл.
 
 ## 0.8.100 (2026-12-04)
 
