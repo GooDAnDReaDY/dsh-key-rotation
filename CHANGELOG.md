@@ -1,26 +1,36 @@
+# Changelog
+
+## 0.8.104 (2026-12-17)
+
+### Fixed
+- **Docs Drift, CHANGELOG Encoding & Release Traceability (#658, #659, #660, #661)**:
+  - `index.md` synced with the released tree: Release line, test count (1113) and tarball allowlist (97 files); the `npm run check` drift guard is green on `main` (#658).
+  - `CHANGELOG.md` structure restored (`# Changelog` first line), 0.8.99–0.8.103 entries rewritten in English, the 0.8.103 entry restored from the Gitea Release body and the lost `engines.dsh` token in 0.8.101 restored (#659).
+  - Release traceability completed (#660): Gitea tag `v0.8.101` at `b5cc43e`, Gitea Releases for `v0.8.101`/`v0.8.102`, GitHub mirror tag and Release `v0.8.103` on sanitized commit `0d24e22`; `DESIGN.md` updated with verified facts; `tools/verify-release.mjs --all` verifies every CHANGELOG version tag and `package.json` match (with regression test).
+  - Removed accidentally committed `package-lock.json` (−2004 lines) and gitignored it; pnpm-only lockfile rule documented in `AGENTS.md` and `index.md` (#661).
+
 ## 0.8.103 (2026-12-14)
 
-- Fix (#656): runtime state ?????? ?? ??????? ? process.cwd(). ??? ?????? DSH_HOME ???????????? ~/.dsh; ????????????? persistencePath ?????????? ?? DSH home, ? ??? dataDir ???????????.
-- Test: regression-???? ?? fallback, ?????????????/?????????? ???? ? ?????????? cwd ? lifecycle.
+- Fix (#656): runtime state no longer falls back to `process.cwd()`. With an empty `DSH_HOME`, the DSH home (`~/.dsh`) is used instead; a relative `persistencePath` resolves against the DSH home and is refused when no data dir is available.
+- Test: regression covers the fallback, relative/absolute paths, and forbids `cwd` state in the lifecycle.
 
-# Changelog
 ## 0.8.102 (2026-12-13)
 
-- Fix: распознавание смены ключа больше не срабатывает на произвольных числах и единицах измерения. Из `SWITCHABLE_MESSAGE_PATTERN` убраны голое `\b5\d\d\b` и `\b(?:rpm|tpm)\b`: 5xx учитывается только в контексте (`http|status|code|error`), а без контекста — только если за числом не идёт единица (`ms|s|tokens|chars|bytes|kb|mb|px`); `rpm`/`tpm` требуют слова `limit|quota|exceeded|reached|throttled`. Тесты на «512 tokens», «500 ms», «rpm settings» и обратные случаи (Fixes: #653).
-- Fix: `peerDependencies` для `@deepseek-ai/dsh-llm` дополнен `>=0.3.0-alpha.1 <0.4.0-0` (Fixes: #652).
-- Chore: удалён устаревший worktree `fix/q19` (доказано `merge-base --is-ancestor`), корневой checkout приведён к `main`; дрейф прав на root-owned файлах зафиксирован в #654 (Fixes: #654).
+- Fix (#653): key-switch recognition no longer triggers on arbitrary numbers and units. Bare `\b5\d\d\b` and `\b(?:rpm|tpm)\b` were removed from `SWITCHABLE_MESSAGE_PATTERN`: 5xx matches only with context (`http|status|code|error`), and without context only when not followed by a unit (`ms|s|tokens|chars|bytes|kb|mb|px`); `rpm`/`tpm` require words like `limit|quota|exceeded|reached|throttled`. Tests cover "512 tokens", "500 ms", "rpm settings" and negative cases (Fixes: #653).
+- Fix (#652): `peerDependencies` for `@deepseek-ai/dsh-llm` extended with `>=0.3.0-alpha.1 <0.4.0-0` (Fixes: #652).
+- Chore (#654): removed the stale `fix/q19` worktree (proved via `merge-base --is-ancestor`), synced the root checkout to `main`; root-owned file drift recorded in #654 (Fixes: #654).
 
 ## 0.8.101 (2026-12-12)
 
-- Fix:  теперь покрывает предрелизы 0.3 явно (`>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`). Прежний диапазон не включал `0.3.0-rc.1` по правилам semver для prerelease, из-за чего загрузчик dsh 0.3.0-rc.1 отсекал бандл.
+- Fix: `engines.dsh` now explicitly covers 0.3 pre-releases (`>=0.2.1-rc.2 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`). The previous range did not include `0.3.0-rc.1` under semver prerelease rules, so the dsh 0.3.0-rc.1 loader rejected the bundle.
 
 ## 0.8.100 (2026-12-04)
 
-- UI: добавлена нативная ссылка `⭐ Star on GitHub` в футер карточки настроек (`.krot-foot`) с ключом `starCta` (`en`/`zh`). (Refs: #647)
+- UI: added a native `⭐ Star on GitHub` link to the settings card footer (`.krot-foot`) with the `starCta` locale key (`en`/`zh`) (Refs: #647).
 
 ## 0.8.99
 
-- Test: `persistence-287` и `wiring-607` убирают свои временные каталоги `krot-persist-*` и `krot-wiring-*` через `after()` — прогон больше не оставляет мусор в `/tmp` (Fixes: #643).
+- Test: `persistence-287` and `wiring-607` now remove their temporary `krot-persist-*` and `krot-wiring-*` directories via `after()` — runs no longer leave garbage in `/tmp` (Fixes: #643).
 
 ## 0.8.98 (2026-11-29)
 

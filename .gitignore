@@ -3,6 +3,8 @@ node_modules
 node_modules/
 .pnp/
 .pnp.js
+# pnpm-lock.yaml is the only lockfile; npm is a script runner only
+package-lock.json
 
 # dsh / env / secrets
 .env
