@@ -1,4 +1,9 @@
 # Changelog
+## 0.8.105 (2026-12-19)
+
+- DSH 0.3 Desktop (#664): write routes accept the admitted owner Peer from DSH 0.3 WebServer; one-click updater accepts the owner peer; legacy Desktop/requestRejection paths remain.
+- Hygiene (#665): replaced 21 silent error-suppression sites with debug/noteSuppressed logging in source and rebuilt client.
+
 
 ## 0.8.104 (2026-12-17)
 
