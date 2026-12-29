@@ -1,3 +1,25 @@
+## 0.8.108 (2026-12-29)
+
+### Added
+- Adaptive TTFT/stall key routing (#672): opt-in `adaptiveLatencyRouting` with per-key EWMA TTFT and stall-rate ordering over a decay window, `/status` metrics, selection-trace reasons, card settings and independently gated TTFT/stall indicators.
+- Shadow (dry-run) policies (#677): `shadowPolicies.{preemptiveYield,cascade,budgetBlock}` record `SHADOW_*` hits and `shadowHits` counters without changing routing, pausing keys or cascading, with `/status` exposure and independently gated counter display.
+
+### Changed
+- WebUI bundle unloading (#671): client build compacts whitespace while keeping identifiers stable; shared `abortTimeout`/`modalShell` helpers, dead CSS/locale cleanup; `lib/client.js` is ~166 KB (166,234 B after audit localization; target ≤ 190,000 B) enforced by `pack-check` alongside the 262,144 B hard limit.
+
+### Fixed
+- Updater profile resolution (#668): honors `DSH_HOME`, named profiles, explicit `DSH_PROFILE_DIR`, empty `DSH_HOME`, and disables auto-update on profile name/directory conflict.
+- Suppressed-error hygiene (#667): remaining silent catch handlers use `noteSuppressed`, `bestEffort` guards logger recursion and redacts secrets, with failure-input tests and an empty-catch AST scan.
+- Maximum audit hardening (#682–#691):
+  - Persistence restore ignores ephemeral `keyOutcomes` in `hasPoolActivity` (#682) and persists `shadowHits`; adaptive resolver resets the positional round-robin cursor after adaptive reordering and avoids double shadow counts inside request-scoped rotation (#683).
+  - Adaptive/shadow dry-run evaluations no longer write into the fail-event ring or skew 24h cooldown analytics (#684); budget shadow sweep is daily-deduped per provider (#685).
+  - Updater GET/HEAD now require `isTrustedUpdateReadRequest` (loopback Host, update header, same-origin/no-cross-site, rejects non-loopback forwarding) (#686).
+  - Reset clears adaptive outcome samples; single-key shadow preemptive yield records hits; card numeric fields fall back to defaults instead of saving 0; paused-by-budget badge respects shadow mode (#687).
+  - README triad ([EN](README.md)/[RU](README.ru.md)/[ZH](README.zh.md)), DESIGN, index.md and AGENTS.md synchronized: `notifyWebhook`, engines, defaults, full config/route tables, bundle size, route policy, Russian GUI row (#688).
+  - `src/types/config.ts` + `lib/index.d.ts` updated to the live schema (62 global / 38 provider fields, adaptive/shadow settings, corrected `QuotaWindowType`/`notifyWebhook`) (#689).
+  - Tests strengthened: AST scanner catches `void 0` and self-referencing `if` catch bodies, new client control/gating checks, en/zh dictionary parity + literal `t()` key coverage, updater handler guard, persistence/reset/cursor/event-ring regressions (#690).
+  - Hygiene: auto-import writes `routingStrategy`; config bridge and updater register inside `ctx.effect`; shared `CONFIG_PATH`/`UPDATE_PATH`; unused exports/import removed; user-facing client errors localized via en/zh keys (#691).
+
 ## 0.8.107 (2026-12-27)
 
 ### Compatibility
