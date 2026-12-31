@@ -238,6 +238,13 @@ dsh-key-rotation:
 
 ---
 
+### 🧭 9. QoS-линии, авто-дрейн баланса, What-If Replay, TTL ключей и атрибуция источников
+- **QoS-линии трафика**: при `qosLanesEnabled: true` запросы классифицируются как `interactive`, `subagent` или `background` (по `qosLane`, маркерам субагента, `initiator`/`source` и тегам). Интерактивный чат первым получает `interactiveReservedKeysCount` резервных ключей и защищённую долю `interactiveReservedRatio` (по умолчанию 0.4) RPM/TPM-ёмкости. Фон/subagent используют общие ключи; при отсутствии интерактивной нагрузки в `shared-burst` свободная ёмкость может заимствоваться. При превышении фонового лимита запрос уходит в cascade к `backgroundCascadeTarget` (или настроенному `cascade`) либо завершается контролируемой ошибкой `QOS_BACKGROUND_THROTTLED`; одиночный ключ не создаёт deadlock для interactive. `/status` отдаёт `qosLanes`, `/metrics` экспортирует active/request/throttled/cascade по линиям.
+- **Авто-дрейн при низком балансе**: opt-in `balanceAutoDrainEnabled` (по умолчанию `false`). При балансе ниже `balanceDrainMinUsd` ключ переводится в обратимый drain (`KeyDrainManager`): активные стримы доигрываются, новые запросы выбирают другие ключи; пополнение выше порога + `balanceUndrainHysteresisUsd` автоматически снимает drain при `balanceAutoUndrainOnTopUp`. `balanceProtectLastKey` не дренит последний рабочий ключ без cascade. Запросы баланса идут через `safeFetchJson` с DNS/SSRF-проверкой, проверки кэшируются с интервалом `balanceCheckIntervalMs` (мин. 300000 мс); ошибки/`null`/неподдерживаемый провайдер не дренируют (fail-safe). Ручное обновление `/balance` сразу применяет ту же политику по свежему результату. Событие `BALANCE_LOW_DRAIN` отправляется через notify queue с суточной дедупликацией; причина видна в карточке ключа и чипе шапки.
+- **What-If Replay**: трассировка выбора сохраняет обезличенный снимок (opaque id кандидатов, key tails, веса/тиры, cooldown/draining/expiry/active/p95/остаток квоты — без сырых секретов). `POST /dsh-key-rotation/simulate` принимает `{ traceId, overrides: { strategy, weights, cascade, preemptiveSafetyMarginTokens, cooldownPeriodMs, ... } }` и офлайн возвращает `actual`, `simulated` и `changedSteps` без сетевых запросов (зафиксированные `FAILED`-шаги воспроизводятся как ошибки; `cooldownPeriodMs` меняет существующие cooldown и cooldown симулируемых ошибок); неизвестный/устаревший id → `404 trace-not-found`. В панели трассировки есть кнопка Replay / What-If и закрываемая по Escape сравнительная панель с локалями `en`/`zh`.
+- **TTL ключей и холодный Canary-зонд**: per-key `expiresAt` и `rotateAfterDays` (по `keys`) плюс `expiryWarnDays` (по умолчанию 7) дают эффективный срок, `daysLeft`/`expirySoon` в `/status`, бейдж предупреждения в строке ключа и суточные алерты на порогах 7/3/1 дней. Opt-in `canaryProbeEnabled` периодически проверяет до двух спящих ключей за тик (`canaryIdleThresholdMs`, `canaryIntervalMs`) бесплатным `/models`-пробником через `safeFetchJson`; явный `401`/`403` отзывает ключ и шлёт уведомление в notify queue, временные `5xx`/сетевые ошибки никогда не отзывают. Таймеры `unref()` и снимаются при dispose.
+- **Безопасная атрибуция источников**: `GET /dsh-key-rotation/usage` поддерживает `groupBy=provider|source|model` (JSON/CSV); теги вызывающих нормализуются в allowlist-формат (`interactive`, `subagent[:role]`, `cron`, `background`, `plugin|role|tool|agent:<id>`; неизвестные/PII → `other`) с лимитом `MAX_ATTRIBUTION_SOURCES_PER_DAY` (остаток → `other`), а бакеты хранят requests, input/output/cached tokens, ошибки 429/5xx и оценку стоимости с 30-дневной компакцией и персистентностью. CSV экранирует формульные префиксы (`=`, `+`, `-`, `@`, включая случай после ведущих пробелов) апострофом; невалидные `groupBy`/`days` → `400`, недоверенные запросы → `403`. В карточке провайдера добавлен компактный выбор группировки для CSV-экспорта.
+
 ## 🖥️ Панель управления в Web GUI
 
 Управление доступно в разделе **Настройки → Ротация ключей** или через быстрый виджет в шапке.
@@ -422,6 +429,11 @@ dsh-key-rotation:
 | `preemptiveRotationEnabled` / `preemptiveSafetyMarginTokens` / `preemptiveSafetyMarginRequests` | `boolean` / `number` / `number` | `true` / `4000` / `2` | Предиктивная ротация при малом остатке квоты; запасы токенов и запросов. |
 | `cacheAffinityEnabled` / `cacheAffinityTtlMs` / `cacheAffinityPrefixChars` | `boolean` / `number` / `number` | `true` / `300000` / `2048` | Cache-affinity по префиксу промпта, TTL и длина префикса. |
 | `subagentPartitionsEnabled` / `subagentReservedKeysCount` / `subagentPartitionStrategy` / `subagentMaxConcurrencyPerKey` | `boolean` / `number` / `string` / `number` | `true` / `0` / `shared-burst` / `2` | Партиции субагентов, резерв интерактивных ключей, стратегия и лимит на ключ. |
+| `qosLanesEnabled` / `interactiveReservedKeysCount` / `interactiveReservedRatio` | `boolean` / `number` / `number` | `false` / `1` / `0.4` | QoS-линии: резерв ключей и доля квоты под interactive (0–0.95). |
+| `backgroundCascadeTarget` / `showQosIndicators` | `string` / `boolean` | `""` / `true` | Цель cascade для background-линии; переключатель QoS-индикаторов. |
+| `balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` | `boolean` / `number` / `number` | `false` / `1` / `300000` | Авто-дрейн при низком балансе (USD); интервал кэшированной проверки (мин. 300000 мс). |
+| `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `boolean` | `true` / `0.25` / `true` | Авто-возврат после пополнения с гистерезисом; защита последнего рабочего ключа без cascade. |
+| `canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | `false` / `604800000` / `3600000` | Холодный canary-зонд спящих ключей (бесплатный `/models`; 401/403 отзывает). |
 
 #### Поля записи провайдера
 
@@ -443,6 +455,10 @@ dsh-key-rotation:
 | `providers[].subagentPartitionsEnabled` / `subagentReservedKeysCount` / `subagentPartitionStrategy` / `subagentMaxConcurrencyPerKey` | `boolean` / `number` / `string` / `number` | наследуется | Переопределения партиций субагентов. |
 | `providers[].models.<model>.keys` / `weights` | `string[]` / `number[]` | `[]` | Ключи и веса модельного подпула. |
 | `providers[].models.<model>.rpmLimit` / `tpmLimit` | `number` | наследуется | Лимиты RPM / TPM на ключ у модели. |
+| `providers[].rotateAfterDays` / `providers[].expiryWarnDays` | `number[]` / `number` | `[]` / наследуется | TTL по возрасту ключа (по `keys`) и окно предупреждения об истечении. |
+| `providers[].qosLanesEnabled` / `interactiveReservedKeysCount` / `interactiveReservedRatio` / `backgroundCascadeTarget` | `boolean` / `number` / `number` / `string` | наследуется | Переопределения QoS-линий провайдера. |
+| `providers[].balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` / `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `number` / `boolean` / `number` / `boolean` | наследуется | Переопределения авто-дрейна баланса. |
+| `providers[].canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | наследуется | Переопределения холодного canary-зонда. |
 
 ---
 
@@ -452,9 +468,9 @@ dsh-key-rotation:
 
 | Маршрут | Метод | Описание |
 |---|---|---|
-| `/dsh-key-rotation/status` | `GET` | Текущий снимок состояния здоровья, активных ключей и кулдаунов. Модельные подпулы возвращаются как отдельные записи с полем `model`, а каждый ключ содержит `modelQuota` (`null` = без ограничений). Также отдаёт по ключу `ttftEwmaMs`, `stallRate`, `adaptivePenalized`, настройки адаптивной маршрутизации провайдера, `shadowPolicies`, `shadowHits` и переключатели `showLatencyIndicators` / `showShadowIndicators`. |
-| `/dsh-key-rotation/health` | `GET` | Liveness и агрегированные счётчики здоровья. |
-| `/dsh-key-rotation/usage` | `GET` | Сводные метрики использования в JSON или CSV (`?format=csv`); параметры `days` (≤90), `format`, `provider`. |
+| `/dsh-key-rotation/status` | `GET` | Текущий снимок состояния здоровья, активных ключей и кулдаунов. Модельные подпулы возвращаются как отдельные записи с полем `model`, а каждый ключ содержит `modelQuota` (`null` = без ограничений). Также отдаёт по ключу `ttftEwmaMs`, `stallRate`, `adaptivePenalized`, `daysLeft`/`expirySoon`, `draining`/`drainReason`, настройки адаптивной маршрутизации провайдера, `shadowPolicies`, `shadowHits`, `qosLanes`, `attribution` и переключатели `showLatencyIndicators` / `showShadowIndicators` / `showQosIndicators`. |
+| `/dsh-key-rotation/health` | `GET` | Liveness и агрегированные счётчики здоровья (включая draining-ключи и причины дрейнa). |
+| `/dsh-key-rotation/usage` | `GET` | Сводные метрики использования в JSON или CSV (`?format=csv`); параметры `days` (1–90), `format`, `provider` и `groupBy=provider|source|model` (атрибуция с токенами, кэшем, 429/5xx и стоимостью; CSV защищён от инъекций). Невалидные параметры → 400. |
 | `/dsh-key-rotation/snapshot` | `GET` / `POST` | Чтение снимка состояния или импорт валидированного снимка. |
 | `/dsh-key-rotation/config` | `GET` / `PUT` / `DELETE` | Чтение, изменение или сброс активных параметров ротации и пулов. |
 | `/dsh-key-rotation/key` | `PUT` / `DELETE` | Добавление, обновление или удаление ключей в хранилище и пуле (`GET` возвращает 403). |
@@ -469,7 +485,7 @@ dsh-key-rotation:
 | `/dsh-key-rotation/balance` | `GET` / `POST` | Чтение кэша или обновление балансов провайдеров. |
 | `/dsh-key-rotation/drain` | `GET` / `POST` / `DELETE` | Плавный вывод ключа из ротации без сброса активных сессий. |
 | `/dsh-key-rotation/trace` | `GET` / `DELETE` | Чтение и очистка трейсов выбора ключей. |
-| `/dsh-key-rotation/simulate` | `POST` | Симуляция маршрутизации и отказоустойчивости. |
+| `/dsh-key-rotation/simulate` | `POST` | Симуляция маршрутизации и отказоустойчивости; с `{ traceId, overrides }` офлайн воспроизводит обезличенный снимок трассировки и возвращает `actual`, `simulated`, `changedSteps` (`404 trace-not-found` для неизвестного/устаревшего id). |
 | `/dsh-key-rotation/diag` | `GET` / `POST` | Чтение или добавление диагностического буфера. |
 | `/dsh-key-rotation/metrics` | `GET` | Экспорт метрик производительности и задержек. |
 | `/dsh-key-rotation/export` | `GET` / `POST` | Экспорт маскированной или зашифрованной (AES-256-GCM) конфигурации. |

@@ -254,6 +254,13 @@ claude-sonnet 请求
 
 ---
 
+### 🧭 9. QoS 通道、余额自动引流、What-If 重放、密钥 TTL 与来源归因
+- **QoS 流量通道**：启用 `qosLanesEnabled: true` 后，请求按 `qosLane`、子代理标记、`initiator`/`source` 与标签分类为 `interactive`、`subagent` 或 `background`。交互聊天优先使用 `interactiveReservedKeysCount` 个保留密钥并受 `interactiveReservedRatio`（默认 0.4）的 RPM/TPM 配额保护；后台/子代理只使用共享密钥，在无交互负载且为 `shared-burst` 时可借用空闲容量。超出后台限额时任务会级联到 `backgroundCascadeTarget`（或已配置 `cascade`），否则返回受控错误 `QOS_BACKGROUND_THROTTLED`；单密钥池不会让交互请求死锁。`/status` 暴露 `qosLanes`，`/metrics` 导出各通道 active/request/throttled/cascade 指标。
+- **低余额自动引流**：需显式开启 `balanceAutoDrainEnabled`（默认 `false`）。余额低于 `balanceDrainMinUsd` 时密钥进入可逆引流（`KeyDrainManager`）：活动流正常完成，新请求转向其它密钥；充值超过阈值并加上 `balanceUndrainHysteresisUsd` 后在 `balanceAutoUndrainOnTopUp` 开启时自动解除。`balanceProtectLastKey` 在无级联时保护最后一个可用密钥。余额查询通过 `safeFetchJson` 做 DNS/SSRF 校验并按 `balanceCheckIntervalMs`（最小 300000 ms）缓存；错误、`null` 或不支持提供商保持 fail-safe 不引流。手动刷新 `/balance` 也会立即按最新结果应用同一策略。`BALANCE_LOW_DRAIN` 经 notify queue 发送并按日去重；密钥卡片与顶栏芯片显示引流原因。
+- **What-If 重放**：选择追踪保存脱敏快照（不透明候选 id、key tail、权重/层级、cooldown/draining/expiry/active/p95/余量状态，不含原始密钥）。`POST /dsh-key-rotation/simulate` 接受 `{ traceId, overrides: { strategy, weights, cascade, preemptiveSafetyMarginTokens, cooldownPeriodMs, ... } }`，离线返回 `actual`、`simulated` 与 `changedSteps`，不发出网络请求（捕获的 `FAILED` 步骤会作为失败重放；`cooldownPeriodMs` 调整已有 cooldown 与模拟失败的 cooldown）；未知/过期 id 返回 `404 trace-not-found`。追踪面板提供 Replay / What-If 按钮和可按 Escape 关闭的对比面板，支持 `en`/`zh` 文案。
+- **密钥 TTL 与冷密钥金丝雀探测**：按密钥的 `expiresAt` 与 `rotateAfterDays`（与 `keys` 对齐）加上 `expiryWarnDays`（默认 7）生成有效到期时间，在 `/status` 暴露 `daysLeft`/`expirySoon`，密钥行显示预警徽章，并在 7/3/1 天阈值按日去重告警。可选的 `canaryProbeEnabled` 每个周期通过 `safeFetchJson` 用免费 `/models` 探测最多两个空闲密钥（`canaryIdleThresholdMs`、`canaryIntervalMs`）；明确 `401`/`403` 会吊销密钥并经 notify queue 告警，临时 5xx/网络错误绝不吊销。计时器均 `unref()` 并在 dispose 时清理。
+- **安全来源归因**：`GET /dsh-key-rotation/usage` 支持 `groupBy=provider|source|model`（JSON/CSV）；调用方标签被归一化为白名单安全标签（`interactive`、`subagent[:role]`、`cron`、`background`、`plugin|role|tool|agent:<id>`；未知/PII 字符串归入 `other`）并限制为 `MAX_ATTRIBUTION_SOURCES_PER_DAY`（溢出归入 `other`），桶记录请求数、输入/输出/缓存 token、429/5xx 与预估费用，保留 30 天压缩与持久化。CSV 对以 `=`、`+`、`-`、`@` 开头的值（包括前导空白之后）添加单引号防护；非法 `groupBy`/`days` 返回 `400`，非受信请求返回 `403`。提供商卡片新增紧凑的用量分组选择器用于 CSV 导出。
+
 ## 🖥️ Web GUI 控制台 (**设置 → 密钥轮换**)
 
 | 功能 | 说明 |
@@ -441,6 +448,11 @@ dsh-key-rotation:
 | `preemptiveRotationEnabled` / `preemptiveSafetyMarginTokens` / `preemptiveSafetyMarginRequests` | `boolean` / `number` / `number` | `true` / `4000` / `2` | 剩余配额不足时的预测性切换；Token 与请求余量。 |
 | `cacheAffinityEnabled` / `cacheAffinityTtlMs` / `cacheAffinityPrefixChars` | `boolean` / `number` / `number` | `true` / `300000` / `2048` | 提示词前缀缓存亲和、TTL 与前缀长度。 |
 | `subagentPartitionsEnabled` / `subagentReservedKeysCount` / `subagentPartitionStrategy` / `subagentMaxConcurrencyPerKey` | `boolean` / `number` / `string` / `number` | `true` / `0` / `shared-burst` / `2` | 子代理分区、交互保留密钥、策略及每密钥并发上限。 |
+| `qosLanesEnabled` / `interactiveReservedKeysCount` / `interactiveReservedRatio` | `boolean` / `number` / `number` | `false` / `1` / `0.4` | 启用 QoS 通道；交互保留密钥数与交互配额比例（0–0.95）。 |
+| `backgroundCascadeTarget` / `showQosIndicators` | `string` / `boolean` | `""` / `true` | 后台通道级联目标；QoS 指示显示开关。 |
+| `balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` | `boolean` / `number` / `number` | `false` / `1` / `300000` | 低余额自动引流（USD 阈值）；缓存检查间隔（最小 300000 ms）。 |
+| `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `boolean` | `true` / `0.25` / `true` | 充值后带滞回自动恢复；无级联时保护最后一个可用密钥。 |
+| `canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | `false` / `604800000` / `3600000` | 空闲密钥冷金丝雀探测（免费 `/models`；401/403 吊销）。 |
 
 #### 提供商条目字段
 
@@ -462,6 +474,10 @@ dsh-key-rotation:
 | `providers[].subagentPartitionsEnabled` / `subagentReservedKeysCount` / `subagentPartitionStrategy` / `subagentMaxConcurrencyPerKey` | `boolean` / `number` / `string` / `number` | 继承 | 提供商级子代理分区覆盖。 |
 | `providers[].models.<model>.keys` / `weights` | `string[]` / `number[]` | `[]` | 模型子池密钥与权重。 |
 | `providers[].models.<model>.rpmLimit` / `tpmLimit` | `number` | 继承 | 模型级每密钥 RPM / TPM 限制。 |
+| `providers[].rotateAfterDays` / `providers[].expiryWarnDays` | `number[]` / `number` | `[]` / 继承 | 按 `keys` 对齐的密钥轮换期限与到期预警窗口。 |
+| `providers[].qosLanesEnabled` / `interactiveReservedKeysCount` / `interactiveReservedRatio` / `backgroundCascadeTarget` | `boolean` / `number` / `number` / `string` | 继承 | 提供商级 QoS 通道覆盖。 |
+| `providers[].balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` / `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `number` / `boolean` / `number` / `boolean` | 继承 | 提供商级余额自动引流覆盖。 |
+| `providers[].canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | 继承 | 提供商级冷金丝雀探测覆盖。 |
 
 ---
 
@@ -471,9 +487,9 @@ dsh-key-rotation:
 
 | 路由 | 方法 | 说明 |
 |---|---|---|
-| `/dsh-key-rotation/status` | `GET` | 实时健康、密钥与冷却快照。模型子池作为独立条目出现并带 `model` 字段，每个密钥含 `modelQuota`（`null` = 不限额）。同时暴露每个密钥的 `ttftEwmaMs`、`stallRate`、`adaptivePenalized`，提供商级自适应设置、`shadowPolicies`、`shadowHits`，以及 `showLatencyIndicators` / `showShadowIndicators` 开关。 |
-| `/dsh-key-rotation/health` | `GET` | 存活状态与聚合健康计数器。 |
-| `/dsh-key-rotation/usage` | `GET` | JSON 或 CSV 格式的聚合用量指标（`?format=csv`）；支持 `days`（≤90）、`format`、`provider`。 |
+| `/dsh-key-rotation/status` | `GET` | 实时健康、密钥与冷却快照。模型子池作为独立条目出现并带 `model` 字段，每个密钥含 `modelQuota`（`null` = 不限额）。同时暴露每个密钥的 `ttftEwmaMs`、`stallRate`、`adaptivePenalized`、`daysLeft`/`expirySoon`、`draining`/`drainReason`，提供商级自适应设置、`shadowPolicies`、`shadowHits`、`qosLanes`、`attribution`，以及 `showLatencyIndicators` / `showShadowIndicators` / `showQosIndicators` 开关。 |
+| `/dsh-key-rotation/health` | `GET` | 存活状态与聚合健康计数器（含引流密钥与原因）。 |
+| `/dsh-key-rotation/usage` | `GET` | JSON 或 CSV 格式的聚合用量指标（`?format=csv`）；支持 `days`（1–90）、`format`、`provider` 与 `groupBy=provider|source|model`（按来源/模型的 token、缓存、429/5xx 与费用归因；CSV 防注入）。非法参数返回 400。 |
 | `/dsh-key-rotation/snapshot` | `GET` / `POST` | 读取状态快照或导入经校验的快照。 |
 | `/dsh-key-rotation/config` | `GET` / `PUT` / `DELETE` | 读取、更新或重置当前轮换设置与提供商池。 |
 | `/dsh-key-rotation/key` | `PUT` / `DELETE` | 在宿主存储与密钥池中新增、更新或删除凭据（`GET` 返回 403）。 |
@@ -488,7 +504,7 @@ dsh-key-rotation:
 | `/dsh-key-rotation/balance` | `GET` / `POST` | 读取缓存或刷新提供商账户余额。 |
 | `/dsh-key-rotation/drain` | `GET` / `POST` / `DELETE` | 优雅引流密钥，不重置活动会话。 |
 | `/dsh-key-rotation/trace` | `GET` / `DELETE` | 读取或清除密钥选择追踪。 |
-| `/dsh-key-rotation/simulate` | `POST` | 模拟路由与故障转移决策。 |
+| `/dsh-key-rotation/simulate` | `POST` | 模拟路由与故障转移决策；传入 `{ traceId, overrides }` 时离线重放脱敏追踪快照并返回 `actual`、`simulated`、`changedSteps`（未知/过期 id 返回 `404 trace-not-found`）。 |
 | `/dsh-key-rotation/diag` | `GET` / `POST` | 读取或追加运行时诊断缓冲。 |
 | `/dsh-key-rotation/metrics` | `GET` | 导出性能与延迟指标。 |
 | `/dsh-key-rotation/export` | `GET` / `POST` | 导出脱敏或 AES-256-GCM 加密的配置。 |

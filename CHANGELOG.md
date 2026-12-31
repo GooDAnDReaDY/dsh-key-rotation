@@ -1,3 +1,23 @@
+## 0.8.109 (2026-12-29)
+
+### Added
+- QoS traffic lanes (#673): `qosLanesEnabled` with `interactive` / `subagent` / `background` classification, reserved interactive keys (`interactiveReservedKeysCount`), protected RPM/TPM quota share (`interactiveReservedRatio`), shared-burst idle borrowing, background cascade target/controlled `QOS_BACKGROUND_THROTTLED`, `/status` `qosLanes`, `/metrics` per-lane counters and card controls.
+- Balance auto-drain (#674): opt-in `balanceAutoDrainEnabled`, `balanceDrainMinUsd`, cached `balanceCheckIntervalMs` (≥300000 ms), hysteresis auto-undrain, last-key protection, `safeFetchJson`-based balance requests, `BALANCE_LOW_DRAIN` notifications and drain reason in key cards/header chip.
+- What-If Replay (#675): sanitized trace snapshots, offline `POST /simulate {traceId, overrides}` returning `actual`/`simulated`/`changedSteps`, `404 trace-not-found`, Replay button and Escape-dismissible comparison modal (en/zh).
+- Key TTL and cold canary probes (#676): `expiresAt` + `rotateAfterDays` / `expiryWarnDays` effective expiry, `daysLeft`/`expirySoon` in `/status`, 7/3/1-day alerts, opt-in `canaryProbeEnabled` with free `/models` probes that revoke only on 401/403.
+- Source attribution (#678): safe caller tags, 32 sources/day cap with `other`, per-source/model buckets with persistence and 30-day compaction, `/usage?groupBy=provider|source|model` JSON/CSV with CSV injection protection, UI usage group selector.
+
+### Fixed (audit #694–#701)
+- QoS classifier maps `subagent:`/`subtask:` callerSource prefixes to the subagent lane; resolver selections now record QoS window/request counters (#694, #699).
+- What-If replay captures all pool candidates with their paused/revoked/broken/draining/expired/quota/capability state, replays captured FAILED steps, honors `cooldownPeriodMs` and synthetic `cascade` providers, and no longer pollutes the default trace store (#696, #700, #701).
+- Manual `/balance` refreshes apply the auto-drain/undrain policy immediately from the fresh balance result (#697).
+- Canary lifecycle enforces a global budget of two sleeping keys per tick across pools and uses `safeFetchJson` for its free `/models` probe (#698).
+- Attribution tags use an allowlist format (unknown/PII strings map to `other`), model buckets cap at 64/day, and CSV formula guarding also catches leading whitespace (#695).
+
+### Changed
+- Client bundle grows to 178,966 B (still ≤190,000 B target / 262,144 B hard limit) with new en/zh settings, badges, replay modal and usage group selector.
+- `checkProviderBalance` now routes through `safeFetchJson` and forwards headers to injected fetch implementations; `safeFetchJson` forwards headers on the mock transport path.
+
 ## 0.8.108 (2026-12-29)
 
 ### Added

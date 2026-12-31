@@ -288,6 +288,13 @@ The settings card includes an **Updater** section:
 
 No `--force`, no raw shell, no install from worktree/DEV paths. Update runs only after an explicit click. The updater resolves the profile directory by the same rule as the DSH core (`DSH_HOME` when set, otherwise `~/.dsh`, then `profiles/<name>`), honors an explicit `DSH_PROFILE_DIR`, and disables automatic installation when a selected profile name conflicts with that directory's basename.
 
+### 🧭 9. QoS Lanes, Balance Auto-Drain, What-If Replay, Key Lifetime & Source Attribution
+- **QoS traffic lanes**: with `qosLanesEnabled: true`, requests are classified as `interactive`, `subagent` or `background` (from `qosLane`, subagent markers, initiator/source and tags). Interactive traffic gets `interactiveReservedKeysCount` reserved keys first and a protected share (`interactiveReservedRatio`, default 0.4) of RPM/TPM capacity. Background/subagent traffic uses shared keys only; when no interactive traffic is active and `shared-burst` is configured, free capacity can be borrowed. Throttled background work cascades to `backgroundCascadeTarget` (or configured `cascade`) or returns controlled `QOS_BACKGROUND_THROTTLED`; a single-key pool never deadlocks interactive traffic. `/status` exposes `qosLanes` counters and `/metrics` exports per-lane active/request/throttled/cascade counters.
+- **Automatic pre-drain on low balance**: opt-in `balanceAutoDrainEnabled` (default `false`). When a key's provider balance is below `balanceDrainMinUsd`, it enters reversible draining (`KeyDrainManager`) so active streams finish and new requests select other keys; top-up above threshold plus `balanceUndrainHysteresisUsd` auto-undrains when `balanceAutoUndrainOnTopUp` is enabled. `balanceProtectLastKey` skips draining the last working key when no cascade exists. Balance requests use `safeFetchJson` + DNS/SSRF validation and cached checks respect `balanceCheckIntervalMs` (minimum 300000 ms). Failures/null/unsupported responses are fail-safe (no drain). Manual `/balance` refreshes apply the same policy immediately from the fresh result. `BALANCE_LOW_DRAIN` is sent through the notify queue with daily dedupe; key cards and the header chip show the drain reason.
+- **What-If Replay**: selection traces capture a sanitized snapshot (opaque candidate ids, key tails, weights/tiers, cooldown/draining/expiry/active/p95/headroom state — never raw secrets). `POST /dsh-key-rotation/simulate` accepts `{ traceId, overrides: { strategy, weights, cascade, preemptiveSafetyMarginTokens, cooldownPeriodMs, ... } }` and returns `actual`, `simulated` and `changedSteps` offline with no network calls (captured FAILED steps are replayed as failures; `cooldownPeriodMs` adjusts existing cooldowns and simulated failure cooldowns); unknown/stale ids return `404 trace-not-found`. The trace panel adds a Replay / What-If button and an Escape-dismissible comparison modal with `en`/`zh` labels.
+- **Key TTL and cold canary probes**: per-key `expiresAt` and `rotateAfterDays` (aligned with `keys`) plus `expiryWarnDays` (default 7) produce effective expiry, `daysLeft`/`expirySoon` in `/status`, a warning badge in key rows and daily-deduped alerts at 7/3/1-day thresholds. Opt-in `canaryProbeEnabled` periodically probes up to two sleeping keys per tick (`canaryIdleThresholdMs`, `canaryIntervalMs`) with the free `/models` probe via `safeFetchJson` only; explicit `401`/`403` revokes the key and alerts via the notify queue, while transient/5xx/network errors never revoke. Timers are `unref()`ed and cleared on dispose.
+- **Safe source attribution**: `GET /dsh-key-rotation/usage` now accepts `groupBy=provider|source|model` (JSON or CSV); caller tags are normalized to allowlisted safe tags (`interactive`, `subagent[:role]`, `cron`, `background`, `plugin|role|tool|agent:<id>`; unknown/PII strings → `other`), capped at `MAX_ATTRIBUTION_SOURCES_PER_DAY` (overflow → `other`), and buckets record requests, input/output/cached tokens, 429/5xx errors and estimated cost with 30-day compaction and persistence. CSV output prefixes formula-leading values (`=`, `+`, `-`, `@`, including after leading whitespace) with an apostrophe; invalid `groupBy`/`days` return `400` and untrusted requests `403`. The provider card includes a compact usage group selector for CSV export.
+
 ## 🖥️ Rich Web GUI & Dashboard
 
 Access full visual management under **Settings → Key Rotation** or via the Header quick-widget.
@@ -468,6 +475,11 @@ dsh-key-rotation:
 | `preemptiveRotationEnabled` / `preemptiveSafetyMarginTokens` / `preemptiveSafetyMarginRequests` | `boolean` / `number` / `number` | `true` / `4000` / `2` | Pre-emptive yield before low remaining quota; token and request margins. |
 | `cacheAffinityEnabled` / `cacheAffinityTtlMs` / `cacheAffinityPrefixChars` | `boolean` / `number` / `number` | `true` / `300000` / `2048` | Prompt-prefix cache affinity, TTL and prefix length. |
 | `subagentPartitionsEnabled` / `subagentReservedKeysCount` / `subagentPartitionStrategy` / `subagentMaxConcurrencyPerKey` | `boolean` / `number` / `string` / `number` | `true` / `0` / `shared-burst` / `2` | Subagent partitions, reserved interactive keys, strategy, per-key cap. |
+| `qosLanesEnabled` / `interactiveReservedKeysCount` / `interactiveReservedRatio` | `boolean` / `number` / `number` | `false` / `1` / `0.4` | Enable QoS traffic lanes; reserved interactive keys and interactive quota share (0–0.95). |
+| `backgroundCascadeTarget` / `showQosIndicators` | `string` / `boolean` | `""` / `true` | Optional provider target for background lane cascade; QoS indicator display toggle. |
+| `balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` | `boolean` / `number` / `number` | `false` / `1` / `300000` | Auto-drain keys below USD threshold; cached balance check interval (min 300000 ms). |
+| `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `boolean` | `true` / `0.25` / `true` | Auto-undrain after top-up beyond hysteresis; keep last working key when no cascade. |
+| `canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | `false` / `604800000` / `3600000` | Cold canary probe for sleeping keys (free models probe; 401/403 revokes). |
 
 #### Provider entry fields
 
@@ -489,6 +501,10 @@ dsh-key-rotation:
 | `providers[].subagentPartitionsEnabled` / `subagentReservedKeysCount` / `subagentPartitionStrategy` / `subagentMaxConcurrencyPerKey` | `boolean` / `number` / `string` / `number` | inherits | Per-provider subagent partition overrides. |
 | `providers[].models.<model>.keys` / `weights` | `string[]` / `number[]` | `[]` | Model sub-pool credentials and weights. |
 | `providers[].models.<model>.rpmLimit` / `tpmLimit` | `number` | inherits | Per-model per-key RPM / TPM limits. |
+| `providers[].rotateAfterDays` / `providers[].expiryWarnDays` | `number[]` / `number` | `[]` / inherits | Per-key rotation-age TTL aligned with `keys` and expiry warning window. |
+| `providers[].qosLanesEnabled` / `interactiveReservedKeysCount` / `interactiveReservedRatio` / `backgroundCascadeTarget` | `boolean` / `number` / `number` / `string` | inherits | Per-provider QoS lane overrides. |
+| `providers[].balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` / `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `number` / `boolean` / `number` / `boolean` | inherits | Per-provider balance auto-drain overrides. |
+| `providers[].canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | inherits | Per-provider cold canary probe overrides. |
 
 ---
 
@@ -498,9 +514,9 @@ All management routes require loopback authentication (`127.0.0.1` / `::1`) with
 
 | Route | Method | Description |
 |---|---|---|
-| `/dsh-key-rotation/status` | `GET` | Real-time health, keys, cooldowns. Since v0.8.0 also `providers[].circuit` and `meta` (`expectedClones`, `notifyQueue`). Model sub-pools appear as their own entries with an additive `model` field, and each key carries `modelQuota` (`null` = unlimited). Also exposes per-key `ttftEwmaMs`, `stallRate`, `adaptivePenalized`, per-provider adaptive settings, `shadowPolicies`, `shadowHits`, and the `showLatencyIndicators` / `showShadowIndicators` toggles. |
-| `/dsh-key-rotation/health` | `GET` | Liveness and aggregated health counters. |
-| `/dsh-key-rotation/usage` | `GET` | Aggregated usage metrics in JSON or CSV format (`?format=csv`); supports `days` (≤90), `format`, `provider`. |
+| `/dsh-key-rotation/status` | `GET` | Real-time health, keys, cooldowns. Since v0.8.0 also `providers[].circuit` and `meta` (`expectedClones`, `notifyQueue`). Model sub-pools appear as their own entries with an additive `model` field, and each key carries `modelQuota` (`null` = unlimited). Also exposes per-key `ttftEwmaMs`, `stallRate`, `adaptivePenalized`, `daysLeft`/`expirySoon`, `draining`/`drainReason`, per-provider adaptive settings, `shadowPolicies`, `shadowHits`, `qosLanes`, `attribution`, and the `showLatencyIndicators` / `showShadowIndicators` / `showQosIndicators` toggles. |
+| `/dsh-key-rotation/health` | `GET` | Liveness and aggregated health counters (draining keys and drain reasons included). |
+| `/dsh-key-rotation/usage` | `GET` | Aggregated usage metrics in JSON or CSV format (`?format=csv`); supports `days` (1–90), `format`, `provider`, and `groupBy=provider|source|model` (source/model attribution with tokens, cache, 429/5xx and cost; CSV provides injection protection). Invalid parameters return 400. |
 | `/dsh-key-rotation/snapshot` | `GET` / `POST` | Read a state snapshot or import a validated snapshot. |
 | `/dsh-key-rotation/config` | `GET` / `PUT` / `DELETE` | Read, update, or reset active key rotation settings and provider pools. |
 | `/dsh-key-rotation/key` | `PUT` / `DELETE` | Add, update, or remove credentials in host storage and pool (`GET` returns 403). |
@@ -515,7 +531,7 @@ All management routes require loopback authentication (`127.0.0.1` / `::1`) with
 | `/dsh-key-rotation/balance` | `GET` / `POST` | Read cached or refresh provider account balances. |
 | `/dsh-key-rotation/drain` | `GET` / `POST` / `DELETE` | Gracefully drain a key out of rotation without resetting active sessions. |
 | `/dsh-key-rotation/trace` | `GET` / `DELETE` | Read or clear key-selection traces. |
-| `/dsh-key-rotation/simulate` | `POST` | Simulate routing and failover decisions. |
+| `/dsh-key-rotation/simulate` | `POST` | Simulate routing and failover decisions; with `{ traceId, overrides }` replays a sanitized selection trace offline and returns `actual`, `simulated` and `changedSteps` (`404 trace-not-found` for unknown/stale ids). |
 | `/dsh-key-rotation/diag` | `GET` / `POST` | Read or append runtime diagnostics buffer. |
 | `/dsh-key-rotation/metrics` | `GET` | Export performance and latency metrics. |
 | `/dsh-key-rotation/export` | `GET` / `POST` | Export masked or AES-256-GCM encrypted configuration. |
