@@ -334,6 +334,22 @@ Access full visual management under **Settings → Key Rotation** or via the Hea
 - **Node.js**: `>=18`
 - **Core Services**: `@deepseek-ai/dsh-llm`, `@deepseek-ai/dsh-settings`, `@deepseek-ai/dsh-host-webserver`, `@deepseek-ai/dsh-session-projection`, `@deepseek-ai/dsh-credentials`
 
+### DSH 0.3 pi-ai compatibility
+
+DSH 0.3's `dsh-llm-pi-ai` adapter resolves the profile's `apiKeyEnv` credential itself and ignores the `apiKey` and `headers` passed on `llm.stream` options. This fork adds credential substitution in the adapter's `llm-pi-ai/request-headers` waterfall for the verified OpenAI-compatible model `opencode-go/deepseek-v4.1-flash`. The plugin sets that request's `Authorization` header from the selected attempt, so the wire credential agrees with the plugin's accounting and failover choice.
+
+The override is intentionally limited to that model. Other OpenCode Go models use Anthropic, Google, OpenAI Responses, or other wire protocols whose auth headers this hook does not replace. They stay on the native credential path instead of being rotated with incorrect accounting. Supporting them requires per-protocol credential substitution and verification.
+
+On the verified dispatch path, keys still in cooldown are skipped. Automatic round-robin continues after the last successful key in the current healthy candidate list, so cooling a key does not skip another healthy key. Pinned keys and other routing strategies are unchanged.
+
+Exact per-ref reads can call `credentials.resolve(ref, { bypassRotation: true })`. That bypasses pool selection and uses the existing fail-closed decryption path; it never returns ciphertext as a credential. The sibling `dsh-opencode-go-usage` plugin uses it to read each key's usage separately.
+
+Run the focused compatibility tests with:
+
+```bash
+node --test test/dsh-pi-ai-auth.test.mjs
+```
+
 ## 📦 Installation
 
 ```bash
