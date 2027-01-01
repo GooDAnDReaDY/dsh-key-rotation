@@ -308,6 +308,22 @@ claude-sonnet 请求
 - **Node.js**：`>=18`
 - **核心服务**：`@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-settings`、`@deepseek-ai/dsh-host-webserver`、`@deepseek-ai/dsh-session-projection`、`@deepseek-ai/dsh-credentials`
 
+### DSH 0.3 pi-ai 兼容性
+
+DSH 0.3 的 `dsh-llm-pi-ai` 适配器会自行解析配置文件中的 `apiKeyEnv` 凭证，并忽略 `llm.stream` 选项中的 `apiKey` 和 `headers`。本插件在已验证的 OpenAI 兼容模型 `opencode-go/deepseek-v4.1-flash` 上，通过 `llm-pi-ai/request-headers` waterfall 替换选定尝试的凭证：为请求设置对应的 `Authorization` 头，使实际使用的密钥与插件的计费和故障切换选择保持一致。
+
+该覆盖默认仅限此已验证模型。`piAiHeaderAuthModels` 是可编辑的 `provider/model` glob 列表（支持 `*`/`?` 通配符，可在设置卡片中修改）；留空则禁用覆盖。其他 OpenCode Go 模型使用 Anthropic、Google、OpenAI Responses 等不同协议，其鉴权头无法由该钩子替换；它们保留原生凭证路径，以免把其流量错误归属到已轮换的密钥。仅在验证协议后才添加对应的 `provider/model` 模式。
+
+在已验证的调度路径上，处于冷却中的密钥会被跳过。自动轮询（round-robin）从当前健康候选列表中最后一个成功密钥之后继续，因此某个密钥冷却不会导致跳过其他健康密钥。固定（pinned）密钥和其他路由策略保持不变。当所有候选都处于冷却中时，已打开的 circuit breaker 仍会报告 `CIRCUIT_OPEN`（带 cascade 回退）。
+
+精确读取单个 ref 可调用 `credentials.resolve(ref, { bypassRotation: true })`：它绕过密钥池选择并沿用现有的 fail-closed 解密路径，绝不会把密文当作凭证返回。姊妹插件 `dsh-opencode-go-usage` 使用它分别读取每个密钥的用量。
+
+运行专项兼容性测试：
+
+```bash
+node --test test/dsh-pi-ai-auth.test.mjs
+```
+
 ## 📦 安装指南
 
 ```bash
@@ -453,6 +469,7 @@ dsh-key-rotation:
 | `balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` | `boolean` / `number` / `number` | `false` / `1` / `300000` | 低余额自动引流（USD 阈值）；缓存检查间隔（最小 300000 ms）。 |
 | `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `boolean` | `true` / `0.25` / `true` | 充值后带滞回自动恢复；无级联时保护最后一个可用密钥。 |
 | `canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | `false` / `604800000` / `3600000` | 空闲密钥冷金丝雀探测（免费 `/models`；401/403 吊销）。 |
+| `piAiHeaderAuthModels` | `array` | `["opencode-go/deepseek-v4.1-flash"]` | DSH 0.3 pi-ai 的 `provider/model` glob 模式，通过 `llm-pi-ai/request-headers` 接收所选尝试的 Bearer 凭证；留空则禁用覆盖。 |
 
 #### 提供商条目字段
 

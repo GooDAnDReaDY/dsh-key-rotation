@@ -295,6 +295,22 @@ dsh-key-rotation:
 - **Node.js**: `>=18`
 - **Сервисы ядра**: `@deepseek-ai/dsh-llm`, `@deepseek-ai/dsh-settings`, `@deepseek-ai/dsh-host-webserver`, `@deepseek-ai/dsh-session-projection`, `@deepseek-ai/dsh-credentials`
 
+### Совместимость с pi-ai в DSH 0.3
+
+Адаптер `dsh-llm-pi-ai` в DSH 0.3 сам резолвит профильный credential из `apiKeyEnv` и игнорирует `apiKey` и `headers`, переданные в опциях `llm.stream`. Плагин подставляет credential выбранной попытки в waterfall `llm-pi-ai/request-headers` для проверенной OpenAI-compatible модели `opencode-go/deepseek-v4.1-flash`: заголовок `Authorization` запроса совпадает с выбранной попыткой, поэтому фактический ключ совпадает с учётом плагина и failover-выбором.
+
+По умолчанию переопределение ограничено этой проверенной моделью. `piAiHeaderAuthModels` — редактируемый glob-список `provider/model` (маски `*`/`?`, настраивается в карточке); пустой список отключает переопределение. Другие модели OpenCode Go используют Anthropic, Google, OpenAI Responses и другие проводные протоколы, чьи заголовки авторизации этот хук не заменяет; они остаются на нативном пути, чтобы не приписывать их трафик ротированному ключу. Добавляйте шаблон `provider/model` только после проверки его протокола.
+
+На проверенном пути ключи в cooldown пропускаются. Автоматический round-robin продолжается после последнего успешного ключа в текущем списке здоровых кандидатов, поэтому остывание ключа не пропускает другой здоровый ключ. Закреплённые (pinned) ключи и остальные стратегии маршрутизации не изменены. Если все кандидаты в cooldown, открытый circuit breaker всё равно сообщает `CIRCUIT_OPEN` (с cascade-fallback).
+
+Точное чтение конкретного ref может вызвать `credentials.resolve(ref, { bypassRotation: true })`: оно обходит выбор из пула и использует существующий fail-closed путь расшифровки, никогда не возвращая шифротекст как credential. Соседний плагин `dsh-opencode-go-usage` использует это для раздельного чтения usage каждого ключа.
+
+Запуск профильных тестов совместимости:
+
+```bash
+node --test test/dsh-pi-ai-auth.test.mjs
+```
+
 ## 📦 Установка
 
 ```bash
@@ -434,6 +450,7 @@ dsh-key-rotation:
 | `balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` | `boolean` / `number` / `number` | `false` / `1` / `300000` | Авто-дрейн при низком балансе (USD); интервал кэшированной проверки (мин. 300000 мс). |
 | `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `boolean` | `true` / `0.25` / `true` | Авто-возврат после пополнения с гистерезисом; защита последнего рабочего ключа без cascade. |
 | `canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | `false` / `604800000` / `3600000` | Холодный canary-зонд спящих ключей (бесплатный `/models`; 401/403 отзывает). |
+| `piAiHeaderAuthModels` | `array` | `["opencode-go/deepseek-v4.1-flash"]` | Glob-шаблоны `provider/model` для DSH 0.3 pi-ai, получающие Bearer-credential выбранной попытки через `llm-pi-ai/request-headers`; пустой список отключает переопределение. |
 
 #### Поля записи провайдера
 

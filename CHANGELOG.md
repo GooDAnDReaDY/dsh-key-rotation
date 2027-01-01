@@ -1,3 +1,12 @@
+## 0.8.110 (2026-12-31)
+
+### Fixed
+- DSH 0.3 `dsh-llm-pi-ai` resolves the profile credential itself and ignores `llm.stream` `apiKey`/`headers`; the plugin now supplies the selected attempt's Bearer credential through the `llm-pi-ai/request-headers` waterfall for models listed in the new `piAiHeaderAuthModels` (`provider/model` globs, default `["opencode-go/deepseek-v4.1-flash"]`, editable in the settings card), while other OpenCode Go models stay on the native credential path instead of being rotated with wrong accounting (#703).
+- Direct-dispatch candidate list filters keys still in cooldown; an open circuit still reports `CIRCUIT_OPEN` (with cascade fallback) when every candidate is cooling. Round-robin on the pi-ai path continues after the last successful key. `credentials.resolve(ref, { bypassRotation: true })` returns the decrypted native credential without pool selection; README en/ru/zh updated (#703).
+
+### Changed
+- `piAiHeaderAuthModels` uses optional `*`/`?` `provider/model` wildcards; an empty list disables the pi-ai header override. New en/zh settings-card strings are tracked in `dsh-russian-lang#819`. Client bundle 179,988 B (target ≤190,000 B, hard limit 262,144 B).
+
 ## 0.8.109 (2026-12-29)
 
 ### Added

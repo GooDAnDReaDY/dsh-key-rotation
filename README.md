@@ -334,6 +334,22 @@ Access full visual management under **Settings → Key Rotation** or via the Hea
 - **Node.js**: `>=18`
 - **Core Services**: `@deepseek-ai/dsh-llm`, `@deepseek-ai/dsh-settings`, `@deepseek-ai/dsh-host-webserver`, `@deepseek-ai/dsh-session-projection`, `@deepseek-ai/dsh-credentials`
 
+### DSH 0.3 pi-ai compatibility
+
+DSH 0.3's `dsh-llm-pi-ai` adapter resolves the profile's `apiKeyEnv` credential itself and ignores the `apiKey` and `headers` passed on `llm.stream` options. The plugin adds credential substitution in the adapter's `llm-pi-ai/request-headers` waterfall for the verified OpenAI-compatible model `opencode-go/deepseek-v4.1-flash`. The plugin sets that request's `Authorization` header from the selected attempt, so the wire credential agrees with the plugin's accounting and failover choice.
+
+The override is limited by default to that verified model. `piAiHeaderAuthModels` is the editable `provider/model` glob list (`*`/`?` wildcards; editable in the settings card); an empty list disables the override. Other OpenCode Go models use Anthropic, Google, OpenAI Responses, or other wire protocols whose auth headers this hook does not replace. They stay on the native credential path instead of being rotated with incorrect accounting. Add a `provider/model` pattern only after verifying its protocol.
+
+On the verified dispatch path, keys still in cooldown are skipped. Automatic round-robin continues after the last successful key in the current healthy candidate list, so cooling a key does not skip another healthy key. Pinned keys and other routing strategies are unchanged. When every candidate is cooling, an open circuit breaker still reports `CIRCUIT_OPEN` (with cascade fallback).
+
+Exact per-ref reads can call `credentials.resolve(ref, { bypassRotation: true })`. That bypasses pool selection and uses the existing fail-closed decryption path; it never returns ciphertext as a credential. The sibling `dsh-opencode-go-usage` plugin uses it to read each key's usage separately.
+
+Run the focused compatibility tests with:
+
+```bash
+node --test test/dsh-pi-ai-auth.test.mjs
+```
+
 ## 📦 Installation
 
 ```bash
@@ -480,6 +496,7 @@ dsh-key-rotation:
 | `balanceAutoDrainEnabled` / `balanceDrainMinUsd` / `balanceCheckIntervalMs` | `boolean` / `number` / `number` | `false` / `1` / `300000` | Auto-drain keys below USD threshold; cached balance check interval (min 300000 ms). |
 | `balanceAutoUndrainOnTopUp` / `balanceUndrainHysteresisUsd` / `balanceProtectLastKey` | `boolean` / `number` / `boolean` | `true` / `0.25` / `true` | Auto-undrain after top-up beyond hysteresis; keep last working key when no cascade. |
 | `canaryProbeEnabled` / `canaryIdleThresholdMs` / `canaryIntervalMs` | `boolean` / `number` / `number` | `false` / `604800000` / `3600000` | Cold canary probe for sleeping keys (free models probe; 401/403 revokes). |
+| `piAiHeaderAuthModels` | `array` | `["opencode-go/deepseek-v4.1-flash"]` | DSH 0.3 pi-ai `provider/model` glob patterns that receive the selected attempt's Bearer credential via `llm-pi-ai/request-headers`; empty disables the override. |
 
 #### Provider entry fields
 
@@ -544,7 +561,7 @@ All management routes require loopback authentication (`127.0.0.1` / `::1`) with
 
 ## Visual verification
 
-Real interface of the released build, captured from the isolated DSH test server (Dark theme, synthetic data). The Managed Key Drain and Key Selection Traces panels now render explicit failure banners, so a failed request is distinguishable from an empty result, and every panel fetch is time-bounded.
+Real interface of the released build, captured from the isolated DSH test server (Light theme, synthetic data). The Timing & Rotation Schedule section shows the DSH 0.3 pi-ai header-auth models field (`piAiHeaderAuthModels`); Managed Key Drain, Key Selection Traces and Backup & Snapshots are visible below.
 
 ![Visual verification](media/visual-verification.png)
 
